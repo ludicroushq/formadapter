@@ -41,6 +41,11 @@ const dependencyFields = [
   "peerDependencies"
 ] as const;
 
+// React renderers must use a compatible React version. Keep the clean consumer
+// fixture on the repository's tested pair instead of letting a package manager
+// auto-install a newer renderer for a transitive peer dependency.
+const coupledPeerGroups = [["react", "react-dom"]] as const;
+
 const repositoryRoot = resolve(dirname(import.meta.filename), "..");
 const packagesRoot = join(repositoryRoot, "packages");
 
@@ -291,6 +296,25 @@ async function createConsumer(
       invariant(
         installSpec && !installSpec.startsWith("workspace:"),
         `No concrete test version is available for peer dependency ${peerName}`
+      );
+      dependencies[peerName] = installSpec;
+    }
+  }
+
+  for (const peerGroup of coupledPeerGroups) {
+    if (!peerGroup.some((peerName) => dependencies[peerName])) {
+      continue;
+    }
+
+    for (const peerName of peerGroup) {
+      if (dependencies[peerName]) {
+        continue;
+      }
+
+      const installSpec = resolvePeerInstallSpec(peerName, packages, rootManifest);
+      invariant(
+        installSpec && !installSpec.startsWith("workspace:"),
+        `No concrete test version is available for coupled peer dependency ${peerName}`
       );
       dependencies[peerName] = installSpec;
     }
